@@ -46,8 +46,8 @@ jobs:
           context: .
           platforms: linux/arm64
           push: true
+          # Never :latest here: the server pulls that tag, and only release-gate may move it.
           tags: |
-            ${{ steps.img.outputs.name }}:latest
             ${{ steps.img.outputs.name }}:${{ github.sha }}
           build-args: |
             NEXT_PUBLIC_SANITY_PROJECT_ID=qyrn8cjm
@@ -55,8 +55,25 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  deploy-verify:
+  # Nothing goes live until the tests of exactly this commit passed; until then, and
+  # when they fail, the live version stays live.
+  release-gate:
     needs: publish
+    if: vars.COOLIFY_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    steps:
+      - uses: marlinjai/actions-shared/release-gate@release-gate-v1
+        with:
+          workflows: verify.yml
+          image: ghcr.io/marlinjai/parkbad-new
+
+  deploy-verify:
+    needs: release-gate
     if: vars.COOLIFY_DEPLOY_ENABLED == 'true'
     permissions:
       contents: read
